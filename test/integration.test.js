@@ -143,6 +143,21 @@ test("isolated D1 migration, password access and deletion", { timeout: 120_000 }
     assert.equal(initialList.files[0].hasPassword, false);
     assert.equal(initialList.files[0].hasDeleteKey, false);
 
+    const retryStart = await post("/api/uploads", { name: "retry.bin", size: 3 });
+    await expectStatus(retryStart, 201);
+    const retryId = (await retryStart.json()).id;
+    const retryChunk = (body) => request(`/api/uploads/${retryId}/chunks/0`, {
+      method: "POST", body, headers: { "Content-Type": "application/octet-stream" },
+    });
+    await expectStatus(await retryChunk("abc"), 204);
+    await expectStatus(await retryChunk("abc"), 204);
+    await expectStatus(await retryChunk("xyz"), 409);
+    await expectStatus(await request(`/api/uploads/${retryId}/complete`, { method: "POST" }), 200);
+    const retryDownload = await request(`/api/files/${retryId}/range?start=0&end=2`);
+    await expectStatus(retryDownload, 206);
+    assert.equal(await retryDownload.text(), "abc");
+    await expectStatus(await post(`/api/files/${retryId}/delete`, {}), 200);
+
     const payload = Uint8Array.from({ length: 70_000 }, (_, i) => i % 256);
     const id = await upload("protected.bin", payload, "download-password", "delete-key");
     const plainId = await upload("plain.bin", Uint8Array.of(42));

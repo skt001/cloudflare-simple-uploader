@@ -351,15 +351,15 @@ async function handleUploadChunk(request, env, route) {
   }
 
   const existing = await env.simple_uploader_db.prepare(
-    `SELECT length(c.data) AS chunk_bytes, f.status, f.api_upload_token_hash
+    `SELECT c.data = ? AS matches, f.status, f.api_upload_token_hash
      FROM files AS f
      LEFT JOIN file_chunks AS c
        ON c.file_id = f.id AND c.chunk_index = ?
      WHERE f.id = ?`
-  ).bind(route.index, route.id).first();
+  ).bind(bytes, route.index, route.id).first();
 
   if (existing?.status === "uploading" && existing.api_upload_token_hash === null &&
-      existing.chunk_bytes === bytes.byteLength) {
+      existing.matches === 1) {
     return new Response(null, { status: 204 });
   }
   if (!existing) return errorResponse("アップロードが見つかりません。", 404);
